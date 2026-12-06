@@ -780,10 +780,32 @@
     });
   }
 
-  function buildPolaroid(item, index, sideClass) {
-    const fig = document.createElement('figure');
-    fig.className = 'polaroid reveal ' + sideClass;
-    fig.tabIndex = 0;
+  /* ============================================================
+     STORYBOOK — the chapters as an animated, page-turning book
+  ============================================================ */
+  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+  const storybook = document.getElementById('storybook');
+  const sbPages = document.getElementById('sbPages');
+  const sbPrev = document.getElementById('sbPrev');
+  const sbNext = document.getElementById('sbNext');
+  const sbLabel = document.getElementById('sbLabel');
+  const sbDots = document.getElementById('sbDots');
+  const leaves = [];
+  const labels = [];
+  let sbTurned = 0;
+
+  function el(tag, cls, html) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (html != null) n.innerHTML = html;
+    return n;
+  }
+
+  function sbPhoto(item, index, cls, delay) {
+    const fig = el('figure', 'sb-photo sb-in ' + cls);
+    fig.style.setProperty('--d', delay + 's');
+    fig.tabIndex = -1;
+    fig.dataset.gallery = index;
     fig.setAttribute('role', 'button');
     fig.setAttribute('aria-label', 'View photograph: ' + item.cap);
     const img = document.createElement('img');
@@ -791,42 +813,168 @@
     img.alt = item.cap;
     img.loading = 'lazy';
     img.decoding = 'async';
-    const cap = document.createElement('figcaption');
-    cap.className = 'polaroid-caption';
+    const cap = el('figcaption', null);
     cap.textContent = item.cap;
     fig.appendChild(img);
     fig.appendChild(cap);
-    fig.addEventListener('click', () => openLightbox(galleryItems, index));
-    fig.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        openLightbox(galleryItems, index);
-      }
-    });
     return fig;
   }
 
-  let galleryIndex = 0;
-  memoryChapters.forEach((chapter) => {
-    const block = document.createElement('div');
-    block.className = 'memory-chapter';
-    const badge = document.createElement('div');
-    badge.className = 'chapter-badge reveal';
-    badge.dataset.fx = 'zoom';
-    badge.innerHTML = `<span class="chapter-dot"></span><span>${chapter.title}</span><span class="chapter-dot"></span>`;
-    const pair = document.createElement('div');
-    pair.className = 'memory-pair';
-    const leftFig = buildPolaroid(chapter.items[0], galleryIndex++, 'polaroid-left');
-    const rightFig = buildPolaroid(chapter.items[1], galleryIndex++, 'polaroid-right reveal-delay-1');
-    pair.appendChild(leftFig);
-    pair.appendChild(rightFig);
-    block.appendChild(badge);
-    block.appendChild(pair);
-    memoryTimeline.appendChild(block);
-    observer.observe(badge);
-    observer.observe(leftFig);
-    observer.observe(rightFig);
-  });
+  function addLeaf(front, cls, label) {
+    const leaf = el('div', 'sb-leaf ' + (cls || ''));
+    const f = el('div', 'sb-face sb-front');
+    f.appendChild(front);
+    const back = el('div', 'sb-face sb-back', '<span class="sb-watermark">50</span>');
+    leaf.appendChild(f);
+    leaf.appendChild(back);
+    sbPages.appendChild(leaf);
+    leaves.push(leaf);
+    labels.push(label);
+  }
+
+  if (storybook && sbPages) {
+    // Cover
+    addLeaf(el('div', 'sb-content sb-cover-content',
+      '<span class="sb-cover-frame"></span>' +
+      '<p class="sb-in sb-cover-eyebrow" style="--d:.15s">A Love Story in Five Chapters</p>' +
+      '<div class="sb-in sb-medallion" style="--d:.3s"><img src="images/vintage_couple.jpg" alt="" loading="lazy" decoding="async" /></div>' +
+      '<h3 class="sb-in sb-cover-title" style="--d:.45s">Fifty Golden Years</h3>' +
+      '<p class="sb-in sb-cover-script" style="--d:.6s">our story, in frames</p>' +
+      '<span class="sb-in sb-open-hint" style="--d:.9s">Open the book <span aria-hidden="true">&rarr;</span></span>'
+    ), 'sb-cover', 'The Cover');
+
+    // Chapters
+    let gi = 0;
+    memoryChapters.forEach((chapter, ci) => {
+      const parts = chapter.title.split(' · ');
+      const page = el('div', 'sb-content');
+      page.appendChild(el('p', 'sb-in sb-chapter-num', 'Chapter ' + ROMAN[ci]));
+      page.lastChild.style.setProperty('--d', '.1s');
+      const h = el('h3', 'sb-in sb-chapter-title');
+      h.textContent = parts[1] || parts[0];
+      h.style.setProperty('--d', '.22s');
+      page.appendChild(h);
+      const rule = el('span', 'sb-in sb-rule', '<span></span>');
+      rule.style.setProperty('--d', '.34s');
+      page.appendChild(rule);
+      const photos = el('div', 'sb-photos');
+      photos.appendChild(sbPhoto(chapter.items[0], gi++, 'sb-photo-a', 0.45));
+      photos.appendChild(sbPhoto(chapter.items[1], gi++, 'sb-photo-b', 0.7));
+      page.appendChild(photos);
+      page.appendChild(el('span', 'sb-folio', '&middot; ' + (ci + 1) + ' &middot;'));
+      addLeaf(page, 'sb-chapter', 'Chapter ' + ROMAN[ci] + ' of ' + ROMAN[memoryChapters.length - 1]);
+    });
+
+    // Closing page
+    addLeaf(el('div', 'sb-content sb-end-content',
+      '<p class="sb-in sb-chapter-num" style="--d:.1s">The Next Chapter</p>' +
+      '<h3 class="sb-in sb-end-title" style="--d:.25s">And the story continues&hellip;</h3>' +
+      '<p class="sb-in sb-end-script" style="--d:.45s">with you</p>' +
+      '<span class="sb-in sb-rule" style="--d:.6s"><span></span></span>' +
+      '<p class="sb-in sb-end-text" style="--d:.75s">Join us on 25 January 2027 as we turn the page to the next golden chapter, together.</p>' +
+      '<button type="button" class="sb-in sb-restart" style="--d:.95s">Read it again</button>'
+    ), 'sb-end', 'The Next Chapter');
+
+    leaves.forEach(() => sbDots.appendChild(el('span', 'sb-dot')));
+
+    function sbRender(dir) {
+      leaves.forEach((leaf, i) => {
+        const turned = i < sbTurned;
+        leaf.classList.toggle('turned', turned);
+        leaf.classList.toggle('is-current', i === sbTurned);
+        // turned leaves fade out to the left, so they can sit above the unturned stack
+        leaf.style.zIndex = turned ? leaves.length * 2 + i : leaves.length * 2 - i;
+        leaf.setAttribute('aria-hidden', i === sbTurned ? 'false' : 'true');
+        leaf.querySelectorAll('.sb-photo, button').forEach((n) => { n.tabIndex = i === sbTurned ? 0 : -1; });
+      });
+      if (dir) {
+        const moving = leaves[dir > 0 ? sbTurned - 1 : sbTurned];
+        if (moving) {
+          moving.classList.remove('sb-turning');
+          void moving.offsetWidth;
+          moving.classList.add('sb-turning');
+          clearTimeout(moving._t);
+          moving._t = setTimeout(() => moving.classList.remove('sb-turning'), 1200);
+        }
+      }
+      sbLabel.textContent = labels[sbTurned];
+      [...sbDots.children].forEach((d, i) => d.classList.toggle('active', i === sbTurned));
+      sbPrev.disabled = sbTurned === 0;
+      sbNext.disabled = sbTurned === leaves.length - 1;
+      storybook.classList.toggle('is-open', sbTurned > 0);
+    }
+
+    function sbGo(dir) {
+      const next = sbTurned + dir;
+      if (next < 0 || next > leaves.length - 1) return;
+      sbTurned = next;
+      storybook.classList.remove('sb-peek');
+      haptic(8);
+      sbRender(dir);
+    }
+
+    sbPrev.addEventListener('click', () => sbGo(-1));
+    sbNext.addEventListener('click', () => sbGo(1));
+    storybook.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') { e.preventDefault(); sbGo(1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); sbGo(-1); }
+    });
+
+    let sbSwipe = null;
+    let sbSwipedAt = 0;
+    storybook.addEventListener('pointerdown', (e) => {
+      sbSwipe = { x: e.clientX, y: e.clientY };
+    });
+    storybook.addEventListener('pointerup', (e) => {
+      if (!sbSwipe) return;
+      const dx = e.clientX - sbSwipe.x;
+      const dy = e.clientY - sbSwipe.y;
+      sbSwipe = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        sbSwipedAt = Date.now();
+        sbGo(dx < 0 ? 1 : -1);
+      }
+    });
+    storybook.addEventListener('pointercancel', () => { sbSwipe = null; });
+    storybook.addEventListener('click', (e) => {
+      if (Date.now() - sbSwipedAt < 450) return;
+      if (e.target.closest('.sb-restart')) {
+        sbTurned = 0;
+        haptic(8);
+        sbRender(0);
+        return;
+      }
+      const photo = e.target.closest('.sb-photo');
+      if (photo && photo.closest('.sb-leaf.is-current')) {
+        openLightbox(galleryItems, Number(photo.dataset.gallery));
+        return;
+      }
+      const r = storybook.getBoundingClientRect();
+      sbGo(e.clientX - r.left < r.width * 0.35 ? -1 : 1);
+    });
+    storybook.addEventListener('keydown', (e) => {
+      const photo = e.target.closest && e.target.closest('.sb-photo');
+      if (photo && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        openLightbox(galleryItems, Number(photo.dataset.gallery));
+      }
+    });
+
+    // The first time the book scrolls into view, the cover lifts a little to invite a turn
+    let sbPeeked = false;
+    const sbObs = new IntersectionObserver((entries) => {
+      if (!siteEntered || sbPeeked || reduceMotion) return;
+      if (entries.some((en) => en.isIntersecting)) {
+        sbPeeked = true;
+        sbObs.disconnect();
+        setTimeout(() => { if (sbTurned === 0) storybook.classList.add('sb-peek'); }, 1300);
+        setTimeout(() => storybook.classList.remove('sb-peek'), 3600);
+      }
+    }, { threshold: 0.6 });
+    sbObs.observe(storybook);
+
+    sbRender(0);
+  }
 
   /* ============================================================
      VENUES — sliding tabs + lazily loaded Leaflet map
