@@ -1,0 +1,1241 @@
+(function () {
+  'use strict';
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const GOLD = ['#C59B43', '#E4C982', '#5E1D2B', '#FFF5DC', '#D4AF5A'];
+
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+  function haptic(pattern) {
+    if (navigator.vibrate) {
+      try { navigator.vibrate(pattern); } catch (e) { /* not allowed: ignore */ }
+    }
+  }
+
+  function scrollTopInstant() {
+    try {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } catch (e) {
+      window.scrollTo(0, 0);
+    }
+  }
+
+  /* ============================================================
+     TOAST
+  ============================================================ */
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+  }
+
+  /* ============================================================
+     CONFETTI
+  ============================================================ */
+  function fireGoldenConfetti(origin, power) {
+    if (typeof window.confetti !== 'function' || reduceMotion) return;
+    const p = power || 1;
+    const base = { origin: origin || { x: 0.5, y: 0.54 }, colors: GOLD, zIndex: 140, disableForReducedMotion: true };
+    window.confetti(Object.assign({}, base, {
+      particleCount: Math.round(70 * p), spread: 80, startVelocity: 38, scalar: 0.9, shapes: ['circle', 'square']
+    }));
+    window.confetti(Object.assign({}, base, {
+      particleCount: Math.round(24 * p), spread: 120, startVelocity: 24, scalar: 1.25, shapes: ['star'], ticks: 260, gravity: 0.7
+    }));
+  }
+
+  function fireSideCannons() {
+    if (typeof window.confetti !== 'function' || reduceMotion) return;
+    const base = { colors: GOLD, zIndex: 140, disableForReducedMotion: true, particleCount: 45, spread: 62, startVelocity: 52, ticks: 240 };
+    window.confetti(Object.assign({}, base, { angle: 60, origin: { x: 0, y: 0.78 } }));
+    window.confetti(Object.assign({}, base, { angle: 120, origin: { x: 1, y: 0.78 } }));
+    setTimeout(() => {
+      window.confetti(Object.assign({}, base, { particleCount: 30, angle: 75, shapes: ['star'], scalar: 1.2, origin: { x: 0.1, y: 0.85 } }));
+      window.confetti(Object.assign({}, base, { particleCount: 30, angle: 105, shapes: ['star'], scalar: 1.2, origin: { x: 0.9, y: 0.85 } }));
+    }, 280);
+  }
+
+  /* ============================================================
+     TAP SPARKLES (taps only, never while scrolling)
+  ============================================================ */
+  function spawnSparkles(x, y, n) {
+    for (let i = 0; i < n; i++) {
+      const sp = document.createElement('span');
+      sp.className = 'click-sparkle';
+      const angle = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.5;
+      const dist = 20 + Math.random() * 28;
+      sp.style.left = (x - 3) + 'px';
+      sp.style.top = (y - 3) + 'px';
+      sp.style.setProperty('--dx', (Math.cos(angle) * dist).toFixed(1) + 'px');
+      sp.style.setProperty('--dy', (Math.sin(angle) * dist).toFixed(1) + 'px');
+      document.body.appendChild(sp);
+      setTimeout(() => sp.remove(), 820);
+    }
+  }
+  let tapStart = null;
+  document.addEventListener('pointerdown', (e) => {
+    tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+  }, { passive: true });
+  document.addEventListener('pointerup', (e) => {
+    if (!tapStart || reduceMotion) return;
+    const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
+    const dur = performance.now() - tapStart.t;
+    tapStart = null;
+    if (moved > 12 || dur > 500) return;
+    if (e.target.closest && e.target.closest('input, #scratchCanvas, #venueMap, .lightbox')) return;
+    spawnSparkles(e.clientX, e.clientY, 7);
+  }, { passive: true });
+
+  /* ============================================================
+     AMBIENT GOLD STARDUST & DRIFTING PETALS (with scroll depth)
+  ============================================================ */
+  const starCanvas = document.getElementById('stardustCanvas');
+  const starCtx = starCanvas.getContext('2d');
+  let particles = [];
+  let petals = [];
+  let starW = 0;
+  let starRaf = 0;
+  let lastScrollY = window.scrollY;
+
+  function seedStars() {
+    const w = starCanvas.width;
+    const h = starCanvas.height;
+    const count = Math.min(48, Math.max(22, Math.floor(w / 30)));
+    particles = Array.from({ length: count }, () => {
+      const r = Math.random() * 2.1 + 0.7;
+      return {
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r,
+        vx: (Math.random() - 0.5) * 0.22,
+        vy: -Math.random() * 0.28 - 0.08,
+        alpha: Math.random() * 0.55 + 0.2,
+        phase: Math.random() * Math.PI * 2,
+        depth: 0.08 + r * 0.09
+      };
+    });
+    const petalCount = Math.min(14, Math.max(6, Math.floor(w / 110)));
+    petals = Array.from({ length: petalCount }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      rx: Math.random() * 4.2 + 3.2,
+      ry: Math.random() * 2.2 + 1.6,
+      vy: Math.random() * 0.32 + 0.16,
+      sway: Math.random() * Math.PI * 2,
+      swaySpeed: Math.random() * 0.015 + 0.008,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.018,
+      alpha: Math.random() * 0.24 + 0.12,
+      depth: 0.3
+    }));
+  }
+
+  // Mobile browsers fire resize when the address bar shows/hides; only reseed when the width really changes.
+  function resizeStars() {
+    const w = window.innerWidth;
+    starCanvas.width = w;
+    starCanvas.height = window.innerHeight;
+    if (w !== starW) {
+      starW = w;
+      seedStars();
+    }
+  }
+
+  function drawStars() {
+    const w = starCanvas.width;
+    const h = starCanvas.height;
+    const sy = window.scrollY;
+    const dy = Math.max(-60, Math.min(60, sy - lastScrollY));
+    lastScrollY = sy;
+    starCtx.clearRect(0, 0, w, h);
+    for (const p of particles) {
+      p.x += p.vx;
+      p.y += p.vy - dy * p.depth;
+      p.phase += 0.018;
+      if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
+      if (p.y > h + 10) { p.y = -10; p.x = Math.random() * w; }
+      if (p.x < -10) p.x = w + 10;
+      if (p.x > w + 10) p.x = -10;
+      const tw = p.alpha * (0.65 + 0.35 * Math.sin(p.phase));
+      starCtx.beginPath();
+      starCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      starCtx.fillStyle = `rgba(197, 155, 67, ${tw.toFixed(3)})`;
+      starCtx.fill();
+    }
+    for (const pt of petals) {
+      pt.sway += pt.swaySpeed;
+      pt.x += Math.sin(pt.sway) * 0.35;
+      pt.y += pt.vy - dy * pt.depth;
+      pt.rot += pt.rotSpeed;
+      if (pt.y > h + 16) { pt.y = -16; pt.x = Math.random() * w; }
+      if (pt.y < -16) { pt.y = h + 16; pt.x = Math.random() * w; }
+      starCtx.save();
+      starCtx.translate(pt.x, pt.y);
+      starCtx.rotate(pt.rot);
+      starCtx.beginPath();
+      starCtx.ellipse(0, 0, pt.rx, pt.ry, 0, 0, Math.PI * 2);
+      starCtx.fillStyle = `rgba(218, 181, 98, ${pt.alpha.toFixed(3)})`;
+      starCtx.fill();
+      starCtx.restore();
+    }
+  }
+
+  function starLoop() {
+    drawStars();
+    starRaf = requestAnimationFrame(starLoop);
+  }
+
+  resizeStars();
+  if (!reduceMotion) starRaf = requestAnimationFrame(starLoop);
+  window.addEventListener('resize', resizeStars);
+
+  /* ============================================================
+     REVEALS (only start once the guest has opened the invitation)
+  ============================================================ */
+  let siteEntered = false;
+
+  // Split section headings into words for a masked slide-up
+  document.querySelectorAll('.letter-heading').forEach((el) => {
+    const words = el.textContent.trim().split(/\s+/);
+    el.textContent = '';
+    words.forEach((word, i) => {
+      const outer = document.createElement('span');
+      outer.className = 'w';
+      const inner = document.createElement('span');
+      inner.textContent = word;
+      inner.style.transitionDelay = (0.12 + i * 0.07).toFixed(2) + 's';
+      outer.appendChild(inner);
+      el.appendChild(outer);
+      if (i < words.length - 1) el.appendChild(document.createTextNode(' '));
+    });
+    el.classList.add('split-words', 'reveal');
+  });
+
+  function markVisible(el) {
+    if (el.classList.contains('is-visible')) return;
+    el.classList.add('is-visible');
+    setTimeout(() => {
+      if (el.classList.contains('is-visible')) el.classList.add('settled');
+    }, 1800);
+  }
+
+  const observer = new IntersectionObserver((entries) => {
+    if (!siteEntered) return;
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        markVisible(entry.target);
+        observer.unobserve(entry.target);
+      }
+    }
+  }, { threshold: 0.12, rootMargin: '0px 0px -5% 0px' });
+
+  document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
+
+  function triggerVisibleReveals() {
+    const vh = window.innerHeight;
+    document.querySelectorAll('.reveal:not(.is-visible)').forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top < vh * 0.95 && rect.bottom > 0) markVisible(el);
+    });
+  }
+
+  /* ============================================================
+     HERO "50" COUNT-UP
+  ============================================================ */
+  const hero50 = document.getElementById('hero50');
+  function startHeroCount() {
+    if (reduceMotion || !hero50) return;
+    const start = performance.now();
+    const dur = 1600;
+    hero50.textContent = '0';
+    function step(now) {
+      const t = Math.min(1, (now - start) / dur);
+      const eased = 1 - Math.pow(1 - t, 3);
+      hero50.textContent = String(Math.round(eased * 50));
+      if (t < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  /* ============================================================
+     OPENING GATE — WAX SEAL BREAK, DOORS, CARD
+  ============================================================ */
+  const openingGate = document.getElementById('openingGate');
+  const sealBtn = document.getElementById('sealBtn');
+  const enterSiteBtn = document.getElementById('enterSiteBtn');
+  const skipIntroBtn = document.getElementById('skipIntroBtn');
+  const replayIntroBtn = document.getElementById('replayIntroBtn');
+  let sealBusy = false;
+
+  sealBtn.addEventListener('click', () => {
+    if (sealBusy || openingGate.classList.contains('folio-opened')) return;
+    sealBusy = true;
+    openingGate.classList.add('seal-pressed');
+    haptic([14, 70, 26]);
+    const r = sealBtn.getBoundingClientRect();
+    const origin = {
+      x: (r.left + r.width / 2) / window.innerWidth,
+      y: (r.top + r.height / 2) / window.innerHeight
+    };
+    setTimeout(() => {
+      openingGate.classList.add('folio-opened');
+      fireGoldenConfetti(origin, 1.1);
+      sealBusy = false;
+      setTimeout(() => enterSiteBtn.focus({ preventScroll: true }), 1500);
+    }, reduceMotion ? 0 : 640);
+  });
+
+  function unlockMainSite() {
+    if (openingGate.classList.contains('gate-hidden')) return;
+    openingGate.classList.add('gate-hidden');
+    document.body.classList.remove('gate-locked');
+    scrollTopInstant();
+    siteEntered = true;
+    haptic(10);
+    setTimeout(() => {
+      triggerVisibleReveals();
+      startHeroCount();
+    }, reduceMotion ? 0 : 160);
+    setTimeout(() => {
+      if (venueMapInstance) venueMapInstance.invalidateSize();
+      moveIndicator();
+    }, 450);
+    setTimeout(() => openingGate.classList.remove('seal-pressed'), 1000);
+  }
+
+  enterSiteBtn.addEventListener('click', unlockMainSite);
+  skipIntroBtn.addEventListener('click', unlockMainSite);
+
+  replayIntroBtn.addEventListener('click', () => {
+    document.querySelectorAll('#hero .reveal').forEach((el) => {
+      el.classList.remove('is-visible', 'settled');
+      observer.observe(el);
+    });
+    openingGate.classList.remove('gate-hidden', 'folio-opened', 'seal-pressed', 'gate-intro');
+    void openingGate.offsetWidth; // restart the intro animations
+    openingGate.classList.add('gate-intro');
+    document.body.classList.add('gate-locked');
+  });
+
+  /* ============================================================
+     SCROLL: PROGRESS BAR, HERO PARALLAX, TIMELINE THREAD
+  ============================================================ */
+  const scrollProgress = document.getElementById('scrollProgress');
+  const heroSection = document.getElementById('hero');
+  const heroHalo = document.getElementById('heroHalo');
+  const memoryTimeline = document.getElementById('memoryTimeline');
+  let scrollTicking = false;
+
+  function onScrollFrame() {
+    scrollTicking = false;
+    const y = window.scrollY;
+    const vh = window.innerHeight;
+    const docH = document.documentElement.scrollHeight - vh;
+    scrollProgress.style.setProperty('--p', docH > 0 ? Math.min(1, y / docH).toFixed(4) : '0');
+
+    if (!reduceMotion && y < vh * 1.3) {
+      if (heroHalo) heroHalo.style.transform = `translate(-50%, calc(-52% + ${(y * 0.14).toFixed(1)}px)) rotate(${(y * 0.04).toFixed(2)}deg)`;
+      heroSection.style.setProperty('--py', (y * 0.1).toFixed(1) + 'px');
+      heroSection.style.setProperty('--hero-fade', Math.max(0.1, 1 - y / (vh * 1.1)).toFixed(3));
+    }
+
+    if (memoryTimeline) {
+      const r = memoryTimeline.getBoundingClientRect();
+      if (r.top < vh && r.bottom > 0) {
+        const prog = (vh * 0.62 - r.top) / r.height;
+        memoryTimeline.style.setProperty('--tl', Math.max(0, Math.min(1, prog)).toFixed(4));
+      }
+    }
+  }
+  window.addEventListener('scroll', () => {
+    if (!scrollTicking) {
+      scrollTicking = true;
+      requestAnimationFrame(onScrollFrame);
+    }
+  }, { passive: true });
+
+  /* ============================================================
+     CHAMPAGNE-GOLD SCRATCH CARD (crisp on retina, continuous strokes)
+  ============================================================ */
+  const scratchCanvas = document.getElementById('scratchCanvas');
+  const scratchShell = document.getElementById('scratchShell');
+  const revealScratchBtn = document.getElementById('revealScratchBtn');
+  const sCtx = scratchCanvas.getContext('2d', { willReadFrequently: true });
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const BRUSH = 24;
+  let scratchRevealed = false;
+  let isScratching = false;
+  let scratchMoves = 0;
+  let scratchW = 0;
+  let scratchH = 0;
+  let lastPt = null;
+  let lastFlake = 0;
+
+  function initScratchCanvas() {
+    // clientWidth ignores the reveal's scale() transform, unlike getBoundingClientRect
+    const w = Math.max(240, scratchShell.clientWidth);
+    const h = Math.max(150, scratchShell.clientHeight);
+    scratchW = w;
+    scratchH = h;
+    scratchCanvas.width = Math.round(w * dpr);
+    scratchCanvas.height = Math.round(h * dpr);
+    sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    scratchCanvas.classList.remove('revealed');
+    scratchRevealed = false;
+    scratchMoves = 0;
+
+    const grad = sCtx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#D7B360');
+    grad.addColorStop(0.35, '#ECD28D');
+    grad.addColorStop(0.65, '#C69B40');
+    grad.addColorStop(1, '#A67D29');
+    sCtx.globalCompositeOperation = 'source-over';
+    sCtx.fillStyle = grad;
+    sCtx.fillRect(0, 0, w, h);
+
+    sCtx.strokeStyle = 'rgba(255, 250, 232, 0.18)';
+    sCtx.lineWidth = 1;
+    for (let i = -h; i < w + h; i += 14) {
+      sCtx.beginPath();
+      sCtx.moveTo(i, 0);
+      sCtx.lineTo(i - h * 0.4, h);
+      sCtx.stroke();
+    }
+    for (let i = 0; i < 110; i++) {
+      sCtx.fillStyle = `rgba(255, 250, 230, ${(Math.random() * 0.55).toFixed(2)})`;
+      sCtx.fillRect(Math.random() * w, Math.random() * h, 1.3, 1.3);
+    }
+
+    sCtx.strokeStyle = 'rgba(255, 250, 232, 0.55)';
+    sCtx.lineWidth = 1.2;
+    sCtx.strokeRect(10, 10, w - 20, h - 20);
+
+    sCtx.fillStyle = '#FFFDF6';
+    sCtx.font = '600 22px "Cormorant Garamond", Georgia, serif';
+    sCtx.textAlign = 'center';
+    sCtx.fillText('Our Golden Jubilee Date', w / 2, h / 2 - 6);
+    sCtx.font = '500 11px "Plus Jakarta Sans", sans-serif';
+    sCtx.fillStyle = 'rgba(255, 252, 240, 0.9)';
+    sCtx.fillText('SCRATCH HERE TO REVEAL', w / 2, h / 2 + 18);
+  }
+
+  function completeScratch() {
+    if (scratchRevealed) return;
+    scratchRevealed = true;
+    isScratching = false;
+    scratchCanvas.classList.add('revealed');
+    scratchShell.classList.add('revealed');
+    revealScratchBtn.style.display = 'none';
+    haptic([20, 50, 30]);
+    const r = scratchShell.getBoundingClientRect();
+    fireGoldenConfetti({
+      x: (r.left + r.width / 2) / window.innerWidth,
+      y: (r.top + r.height / 2) / window.innerHeight
+    }, 1);
+    showToast('Monday, 25 January 2027 — Block the Date!');
+  }
+
+  function spawnFlake(x, y) {
+    const f = document.createElement('span');
+    f.className = 'foil-flake';
+    f.style.left = x + 'px';
+    f.style.top = y + 'px';
+    f.style.setProperty('--fx', ((Math.random() - 0.5) * 50).toFixed(0) + 'px');
+    f.style.setProperty('--fr', (Math.random() * 540 - 270).toFixed(0) + 'deg');
+    scratchShell.appendChild(f);
+    setTimeout(() => f.remove(), 950);
+  }
+
+  function checkScratchProgress() {
+    const data = sCtx.getImageData(0, 0, scratchCanvas.width, scratchCanvas.height).data;
+    let cleared = 0;
+    const step = 32;
+    for (let i = 3; i < data.length; i += 4 * step) {
+      if (data[i] === 0) cleared++;
+    }
+    const ratio = cleared / (data.length / (4 * step));
+    if (ratio > 0.42) completeScratch();
+  }
+
+  function scratchAt(clientX, clientY) {
+    if (scratchRevealed) return;
+    const rect = scratchCanvas.getBoundingClientRect();
+    const x = ((clientX - rect.left) / rect.width) * scratchW;
+    const y = ((clientY - rect.top) / rect.height) * scratchH;
+    sCtx.globalCompositeOperation = 'destination-out';
+    if (lastPt) {
+      sCtx.lineCap = 'round';
+      sCtx.lineJoin = 'round';
+      sCtx.lineWidth = BRUSH * 2;
+      sCtx.beginPath();
+      sCtx.moveTo(lastPt.x, lastPt.y);
+      sCtx.lineTo(x, y);
+      sCtx.stroke();
+    }
+    sCtx.beginPath();
+    sCtx.arc(x, y, BRUSH, 0, Math.PI * 2);
+    sCtx.fill();
+    lastPt = { x, y };
+
+    const now = performance.now();
+    if (!reduceMotion && now - lastFlake > 45) {
+      lastFlake = now;
+      spawnFlake(x, y);
+    }
+    scratchMoves++;
+    if (scratchMoves % 6 === 0) checkScratchProgress();
+  }
+
+  scratchCanvas.addEventListener('pointerdown', (e) => {
+    if (scratchRevealed) return;
+    isScratching = true;
+    lastPt = null;
+    scratchShell.classList.add('touched');
+    try { scratchCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    scratchAt(e.clientX, e.clientY);
+  });
+  scratchCanvas.addEventListener('pointermove', (e) => {
+    if (isScratching) scratchAt(e.clientX, e.clientY);
+  });
+  function endScratch() {
+    if (!isScratching) return;
+    isScratching = false;
+    lastPt = null;
+    if (!scratchRevealed) checkScratchProgress();
+  }
+  scratchCanvas.addEventListener('pointerup', endScratch);
+  scratchCanvas.addEventListener('pointercancel', endScratch);
+  revealScratchBtn.addEventListener('click', completeScratch);
+
+  initScratchCanvas();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (scratchMoves === 0 && !scratchRevealed) initScratchCanvas();
+    });
+  }
+  window.addEventListener('resize', () => {
+    if (!scratchRevealed && scratchMoves === 0 && scratchShell.clientWidth !== scratchW) initScratchCanvas();
+  });
+
+  /* ============================================================
+     LIVE COUNTDOWN (rolling digits) — 25 JANUARY 2027, 10:00 AM IST
+  ============================================================ */
+  const targetTs = new Date('2027-01-25T10:00:00+05:30').getTime();
+  const cdEls = {
+    d: document.getElementById('cdDays'),
+    h: document.getElementById('cdHours'),
+    m: document.getElementById('cdMins'),
+    s: document.getElementById('cdSecs')
+  };
+  const cdStatus = document.getElementById('cdStatus');
+
+  function setDigit(el, val) {
+    if (el.textContent === val) return;
+    el.textContent = val;
+    if (!reduceMotion) {
+      el.classList.remove('tick');
+      void el.offsetWidth;
+      el.classList.add('tick');
+    }
+  }
+
+  function updateCountdown() {
+    const diff = targetTs - Date.now();
+    if (diff <= 0) {
+      setDigit(cdEls.d, '00');
+      setDigit(cdEls.h, '00');
+      setDigit(cdEls.m, '00');
+      setDigit(cdEls.s, '00');
+      cdStatus.textContent = 'The Golden Jubilee celebrations have begun!';
+      return;
+    }
+    setDigit(cdEls.d, String(Math.floor(diff / 86400000)).padStart(2, '0'));
+    setDigit(cdEls.h, String(Math.floor((diff % 86400000) / 3600000)).padStart(2, '0'));
+    setDigit(cdEls.m, String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0'));
+    setDigit(cdEls.s, String(Math.floor((diff % 60000) / 1000)).padStart(2, '0'));
+  }
+  updateCountdown();
+  setInterval(updateCountdown, 1000);
+
+  /* ============================================================
+     DOWNLOADABLE .ICS CALENDAR FILE (MORNING + EVENING EVENTS)
+  ============================================================ */
+  document.getElementById('icsBtn').addEventListener('click', () => {
+    const icsContent = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Golden Jubilee 50th Anniversary//EN',
+      'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      'UID:golden-jubilee-morning-2027@celebration',
+      'DTSTAMP:20261206T120000Z',
+      'DTSTART:20270125T043000Z',
+      'DTEND:20270125T093000Z',
+      'SUMMARY:Golden Jubilee Morning Celebration - Pooja & Family Blessings',
+      'DESCRIPTION:50 Years of Love, Laughter & Togetherness. Pooja & Family Blessings (10:00 AM Onwards), Followed by Lunch.',
+      'LOCATION:3305, Vijit, Piramal Vaikunth, Balkum, Thane West',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:golden-jubilee-evening-2027@celebration',
+      'DTSTAMP:20261206T120000Z',
+      'DTSTART:20270125T130000Z',
+      'DTEND:20270125T173000Z',
+      'SUMMARY:Golden Jubilee Evening Celebration - Bollywood Theme Party',
+      'DESCRIPTION:Lights, Music, Dance, Filmy Magic! Come dressed as your favourite Bollywood character and celebrate 50 Golden Years Together.',
+      'LOCATION:Vihang\'s Palm Club, Pokhran Road No. 1, Thane West',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n');
+
+    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Golden_Jubilee_25_Jan_2027.ics';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Calendar invite downloaded!');
+  });
+
+  /* ============================================================
+     THEN & NOW SLIDER (with a gentle sweep when it first appears)
+  ============================================================ */
+  const compareStage = document.getElementById('compareStage');
+  const compareBeforeWrap = document.getElementById('compareBeforeWrap');
+  const compareBeforeImg = document.getElementById('compareBeforeImg');
+  const compareHandle = document.getElementById('compareHandle');
+  const compareRange = document.getElementById('compareRange');
+  let userDraggedCompare = false;
+
+  function syncCompareWidth() {
+    compareBeforeImg.style.width = compareStage.clientWidth + 'px';
+  }
+  function updateCompare(val) {
+    const pct = Math.max(5, Math.min(95, Number(val)));
+    compareBeforeWrap.style.width = pct + '%';
+    compareHandle.style.left = pct + '%';
+    compareRange.value = String(pct);
+  }
+  function markCompareUsed() {
+    userDraggedCompare = true;
+    compareStage.classList.add('used');
+  }
+  compareRange.addEventListener('input', (e) => {
+    markCompareUsed();
+    updateCompare(e.target.value);
+  });
+  compareRange.addEventListener('pointerdown', () => {
+    markCompareUsed();
+    compareStage.classList.add('dragging');
+  });
+  window.addEventListener('pointerup', () => compareStage.classList.remove('dragging'));
+  window.addEventListener('pointercancel', () => compareStage.classList.remove('dragging'));
+  window.addEventListener('resize', syncCompareWidth);
+  syncCompareWidth();
+  updateCompare(50);
+
+  const compareObs = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting && siteEntered && !userDraggedCompare && !reduceMotion) {
+        compareObs.unobserve(entry.target);
+        const start = performance.now() + 500;
+        const duration = 2600;
+        const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+        // 50 -> 22 -> 78 -> 50
+        const nudge = (now) => {
+          if (userDraggedCompare) return;
+          const t = Math.max(0, Math.min(1, (now - start) / duration));
+          let v;
+          if (t < 0.3) v = 50 - 28 * ease(t / 0.3);
+          else if (t < 0.7) v = 22 + 56 * ease((t - 0.3) / 0.4);
+          else v = 78 - 28 * ease((t - 0.7) / 0.3);
+          updateCompare(v);
+          if (t < 1) requestAnimationFrame(nudge);
+        };
+        requestAnimationFrame(nudge);
+      }
+    }
+  }, { threshold: 0.5 });
+  compareObs.observe(compareStage);
+
+  /* ============================================================
+     FIVE DECADES IN FRAMES — TIMELINE + SWIPEABLE LIGHTBOX
+  ============================================================ */
+  const memoryChapters = [
+    {
+      title: 'Chapter I · Where It All Began',
+      items: [
+        { src: 'images/vintage_couple.jpg', cap: 'Where a timeless love story began' },
+        { src: 'images/vintage_bridge.jpg', cap: 'Walking hand in hand across every bridge' }
+      ]
+    },
+    {
+      title: 'Chapter II · Growing Together in Grace',
+      items: [
+        { src: 'images/mid_balustrade.jpg', cap: 'Grace and companionship through the years' },
+        { src: 'images/mid_studio.jpg', cap: 'A quiet, unwavering partnership' }
+      ]
+    },
+    {
+      title: 'Chapter III · Journeys Side by Side',
+      items: [
+        { src: 'images/trip_bridge_2.jpg', cap: 'Capturing every sunlit memory together' },
+        { src: 'images/trip_bridge_1.jpg', cap: 'Journeys taken side by side' }
+      ]
+    },
+    {
+      title: 'Chapter IV · Seasons of Joy',
+      items: [
+        { src: 'images/hills_portrait.jpg', cap: 'Standing tall through every season' },
+        { src: 'images/candid_cake.jpg', cap: 'Sweetness and laughter in every celebration' }
+      ]
+    },
+    {
+      title: 'Chapter V · Fifty Golden Years',
+      items: [
+        { src: 'images/warm_evening.jpg', cap: 'Warm evenings and grateful hearts' },
+        { src: 'images/now_sunglasses_refined.jpg', cap: 'Golden hour, festive colours, and fifty years strong' }
+      ]
+    }
+  ];
+  const galleryItems = memoryChapters.flatMap((c) => c.items);
+
+  const lightboxModal = document.getElementById('lightboxModal');
+  const lightboxImg = document.getElementById('lightboxImg');
+  const lightboxCap = document.getElementById('lightboxCap');
+  const lightboxCount = document.getElementById('lightboxCount');
+  const lightboxClose = document.getElementById('lightboxClose');
+  const lightboxPrev = document.getElementById('lightboxPrev');
+  const lightboxNext = document.getElementById('lightboxNext');
+  let lbItems = [];
+  let lbIndex = 0;
+  let lbReturnFocus = null;
+
+  function renderLightbox(dir) {
+    const item = lbItems[lbIndex];
+    lightboxImg.classList.remove('from-left', 'from-right', 'lb-pop');
+    lightboxImg.style.transform = '';
+    lightboxImg.src = item.src;
+    lightboxImg.alt = item.cap;
+    lightboxCap.textContent = item.cap;
+    lightboxCount.textContent = lbItems.length > 1 ? `${lbIndex + 1} / ${lbItems.length}` : '';
+    void lightboxImg.offsetWidth;
+    lightboxImg.classList.add(dir === 1 ? 'from-right' : dir === -1 ? 'from-left' : 'lb-pop');
+    // warm the neighbours so swiping feels instant
+    if (lbItems.length > 1) {
+      [lbIndex + 1, lbIndex - 1].forEach((i) => {
+        const n = lbItems[(i + lbItems.length) % lbItems.length];
+        const pre = new Image();
+        pre.src = n.src;
+      });
+    }
+  }
+  function openLightbox(items, index) {
+    lbItems = items;
+    lbIndex = index || 0;
+    lbReturnFocus = document.activeElement;
+    lightboxModal.classList.toggle('single', lbItems.length < 2);
+    renderLightbox(0);
+    lightboxModal.classList.add('open');
+    document.body.classList.add('lb-open');
+    lightboxClose.focus({ preventScroll: true });
+  }
+  function closeLightbox() {
+    lightboxModal.classList.remove('open');
+    document.body.classList.remove('lb-open');
+    if (lbReturnFocus && lbReturnFocus.focus) lbReturnFocus.focus({ preventScroll: true });
+  }
+  function navLightbox(d) {
+    if (lbItems.length < 2) return;
+    lbIndex = (lbIndex + d + lbItems.length) % lbItems.length;
+    renderLightbox(d);
+  }
+  lightboxClose.addEventListener('click', closeLightbox);
+  lightboxPrev.addEventListener('click', () => navLightbox(-1));
+  lightboxNext.addEventListener('click', () => navLightbox(1));
+
+  let swipe = null;
+  let justSwiped = false;
+  lightboxModal.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || e.target.closest('button')) return;
+    swipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    lightboxImg.style.transition = 'none';
+  });
+  lightboxModal.addEventListener('pointermove', (e) => {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    const dx = e.clientX - swipe.x;
+    const dy = e.clientY - swipe.y;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      lightboxImg.style.transform = `translateX(${dx}px) rotate(${(dx / 40).toFixed(2)}deg)`;
+    } else if (dy > 0) {
+      lightboxImg.style.transform = `translateY(${dy}px) scale(${(1 - Math.min(0.18, dy / 1100)).toFixed(3)})`;
+      lightboxModal.style.backgroundColor = `rgba(29, 17, 19, ${Math.max(0.35, 0.88 - dy / 600).toFixed(3)})`;
+    }
+  });
+  function endSwipe(e) {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x;
+    const dy = e.clientY - swipe.y;
+    swipe = null;
+    lightboxImg.style.transition = '';
+    lightboxModal.style.backgroundColor = '';
+    justSwiped = Math.hypot(dx, dy) > 10;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) && lbItems.length > 1) {
+      navLightbox(dx < 0 ? 1 : -1);
+    } else if (dy > 90 && dy > Math.abs(dx)) {
+      lightboxImg.style.transform = '';
+      closeLightbox();
+    } else {
+      lightboxImg.style.transform = '';
+    }
+  }
+  lightboxModal.addEventListener('pointerup', endSwipe);
+  lightboxModal.addEventListener('pointercancel', endSwipe);
+  lightboxModal.addEventListener('click', (e) => {
+    if (justSwiped) { justSwiped = false; return; }
+    if (e.target === lightboxModal || e.target.id === 'lightboxStage') closeLightbox();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!lightboxModal.classList.contains('open')) return;
+    if (e.key === 'Escape') closeLightbox();
+    if (e.key === 'ArrowRight') navLightbox(1);
+    if (e.key === 'ArrowLeft') navLightbox(-1);
+  });
+
+  const eveningPhotoFrame = document.getElementById('eveningPhotoFrame');
+  if (eveningPhotoFrame) {
+    eveningPhotoFrame.addEventListener('click', () => {
+      const img = eveningPhotoFrame.querySelector('img');
+      if (img) openLightbox([{ src: img.getAttribute('src'), cap: 'Evening Celebration · Bollywood Theme Party' }], 0);
+    });
+  }
+
+  function buildPolaroid(item, index, sideClass) {
+    const fig = document.createElement('figure');
+    fig.className = 'polaroid reveal ' + sideClass;
+    fig.tabIndex = 0;
+    fig.setAttribute('role', 'button');
+    fig.setAttribute('aria-label', 'View photograph: ' + item.cap);
+    const img = document.createElement('img');
+    img.src = item.src;
+    img.alt = item.cap;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    const cap = document.createElement('figcaption');
+    cap.className = 'polaroid-caption';
+    cap.textContent = item.cap;
+    fig.appendChild(img);
+    fig.appendChild(cap);
+    fig.addEventListener('click', () => openLightbox(galleryItems, index));
+    fig.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openLightbox(galleryItems, index);
+      }
+    });
+    return fig;
+  }
+
+  let galleryIndex = 0;
+  memoryChapters.forEach((chapter) => {
+    const block = document.createElement('div');
+    block.className = 'memory-chapter';
+    const badge = document.createElement('div');
+    badge.className = 'chapter-badge reveal';
+    badge.dataset.fx = 'zoom';
+    badge.innerHTML = `<span class="chapter-dot"></span><span>${chapter.title}</span><span class="chapter-dot"></span>`;
+    const pair = document.createElement('div');
+    pair.className = 'memory-pair';
+    const leftFig = buildPolaroid(chapter.items[0], galleryIndex++, 'polaroid-left');
+    const rightFig = buildPolaroid(chapter.items[1], galleryIndex++, 'polaroid-right reveal-delay-1');
+    pair.appendChild(leftFig);
+    pair.appendChild(rightFig);
+    block.appendChild(badge);
+    block.appendChild(pair);
+    memoryTimeline.appendChild(block);
+    observer.observe(badge);
+    observer.observe(leftFig);
+    observer.observe(rightFig);
+  });
+
+  /* ============================================================
+     VENUES — sliding tabs + lazily loaded Leaflet map
+  ============================================================ */
+  const venues = {
+    morning: {
+      coords: [19.223773, 72.990092],
+      eyebrow: 'Morning Celebration · 10:00 AM Onwards',
+      title: 'Residence — Piramal Vaikunth (Vijit Tower)',
+      address: '3305, Vijit, Piramal Vaikunth, Balkum, Thane West',
+      note: 'Near ISKCON Thane & NaMo Grand Central Park · Pooja & Family Blessings followed by Lunch',
+      query: 'Piramal Vaikunth Vijit Tower, Balkum, Thane West',
+      popup: '<strong>Morning Celebration (10:00 AM)</strong><br/>3305, Vijit, Piramal Vaikunth, Balkum, Thane West'
+    },
+    evening: {
+      coords: [19.2075, 72.9636],
+      eyebrow: 'Evening Celebration · 6:30 PM Onwards',
+      title: "Vihang's Palm Club",
+      address: "Vihang's Palm Club, Pokhran Road No. 1, Thane West",
+      note: 'Near ibis Thane & Vihang Garden · Bollywood Theme Party (Lights, Music, Dance & Filmy Magic)',
+      query: "Vihang's Palm Club, Pokhran Road No. 1, Thane West",
+      popup: "<strong>Evening Celebration (6:30 PM)</strong><br/>Vihang's Palm Club, Pokhran Road No. 1, Thane West"
+    }
+  };
+
+  let activeVenue = 'morning';
+  let venueMapInstance = null;
+  let morningMarker = null;
+  let eveningMarker = null;
+
+  const mapFrame = document.querySelector('.map-frame');
+  const mapEl = document.getElementById('venueMap');
+  const mapLoading = document.getElementById('mapLoading');
+  const mapHint = document.getElementById('mapHint');
+
+  function loadAsset(tag, attrs) {
+    return new Promise((resolve, reject) => {
+      const el = document.createElement(tag);
+      Object.assign(el, attrs);
+      el.onload = resolve;
+      el.onerror = reject;
+      document.head.appendChild(el);
+    });
+  }
+  let leafletPromise = null;
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve();
+    if (!leafletPromise) {
+      leafletPromise = Promise.all([
+        loadAsset('link', { rel: 'stylesheet', href: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css' }),
+        loadAsset('script', { src: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', async: true })
+      ]);
+    }
+    return leafletPromise;
+  }
+
+  function moveMapTo(key, animate) {
+    if (!venueMapInstance) return;
+    const opts = animate ? { duration: 1.1 } : { animate: false };
+    if (key === 'both') {
+      venueMapInstance.closePopup();
+      venueMapInstance.flyToBounds([venues.morning.coords, venues.evening.coords], Object.assign({ padding: [46, 46] }, opts));
+      return;
+    }
+    venueMapInstance.flyTo(venues[key].coords, 16, opts);
+    setTimeout(() => {
+      if (activeVenue !== key) return;
+      if (key === 'morning' && morningMarker) morningMarker.openPopup();
+      if (key === 'evening' && eveningMarker) eveningMarker.openPopup();
+    }, animate ? 1150 : 50);
+  }
+
+  function initVenueMap() {
+    if (typeof window.L === 'undefined' || venueMapInstance) return;
+    const L = window.L;
+    const touch = L.Browser.mobile || window.matchMedia('(hover: none)').matches;
+    venueMapInstance = L.map('venueMap', {
+      center: venues.morning.coords,
+      zoom: 16,
+      scrollWheelZoom: false,
+      dragging: !touch, // one finger scrolls the page; two fingers pan/zoom the map
+      attributionControl: false
+    });
+    L.control.attribution({ position: 'bottomleft', prefix: false }).addTo(venueMapInstance);
+
+    const tiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: 'Tiles &copy; Esri'
+    }).addTo(venueMapInstance);
+    const markReady = () => mapFrame.classList.add('map-ready');
+    tiles.once('load', markReady);
+    setTimeout(markReady, 3000);
+
+    const makePin = (symbol) => L.divIcon({
+      className: '',
+      html: `<div class="jubilee-pin"><span class="jubilee-pin-pulse"></span><span class="jubilee-pin-core">${symbol}</span></div>`,
+      iconSize: [38, 38],
+      iconAnchor: [19, 19],
+      popupAnchor: [0, -20]
+    });
+
+    morningMarker = L.marker(venues.morning.coords, { icon: makePin('&#9728;') })
+      .addTo(venueMapInstance)
+      .bindPopup(venues.morning.popup, { maxWidth: 220, autoPanPadding: [16, 16] });
+    eveningMarker = L.marker(venues.evening.coords, { icon: makePin('&#9835;') })
+      .addTo(venueMapInstance)
+      .bindPopup(venues.evening.popup, { maxWidth: 220, autoPanPadding: [16, 16] });
+
+    L.polyline([venues.morning.coords, venues.evening.coords], {
+      color: '#977125',
+      weight: 3,
+      opacity: 0.8,
+      dashArray: '8, 10',
+      className: 'jubilee-route-line'
+    }).addTo(venueMapInstance);
+
+    if (activeVenue === 'morning') morningMarker.openPopup();
+    else moveMapTo(activeVenue, false);
+
+    if (touch) {
+      let hintTimer = null;
+      mapEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        mapHint.classList.add('show');
+        clearTimeout(hintTimer);
+        hintTimer = setTimeout(() => mapHint.classList.remove('show'), 1400);
+      }, { passive: true });
+      mapEl.addEventListener('touchmove', (e) => {
+        if (e.touches.length > 1) mapHint.classList.remove('show');
+      }, { passive: true });
+    }
+  }
+
+  const mapObs = new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    mapObs.disconnect();
+    loadLeaflet().then(initVenueMap).catch(() => {
+      mapLoading.lastElementChild.textContent = 'Map unavailable — use the buttons below';
+    });
+  }, { rootMargin: '700px 0px' });
+  mapObs.observe(mapFrame);
+
+  const venueTabsWrap = document.querySelector('.venue-tabs');
+  const venueIndicator = document.getElementById('venueIndicator');
+  const venueTabMorning = document.getElementById('venueTabMorning');
+  const venueTabEvening = document.getElementById('venueTabEvening');
+  const venueTabBoth = document.getElementById('venueTabBoth');
+  const venueText = document.getElementById('venueText');
+  const venueEyebrow = document.getElementById('venueEyebrow');
+  const venueTitle = document.getElementById('venueTitle');
+  const venueAddress = document.getElementById('venueAddress');
+  const venueNote = document.getElementById('venueNote');
+  const venueMapsLink = document.getElementById('venueMapsLink');
+  const venueDirLink = document.getElementById('venueDirLink');
+  const mapOverlayLink = document.getElementById('mapOverlayLink');
+
+  function moveIndicator() {
+    const active = venueTabsWrap.querySelector('.venue-tab.active');
+    if (!active || !active.offsetWidth) return;
+    venueIndicator.style.width = active.offsetWidth + 'px';
+    venueIndicator.style.transform = `translateX(${active.offsetLeft}px)`;
+  }
+  moveIndicator();
+  requestAnimationFrame(() => venueTabsWrap.classList.add('ready'));
+  window.addEventListener('resize', moveIndicator);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveIndicator);
+
+  function selectVenue(key) {
+    if (key === activeVenue) return;
+    activeVenue = key;
+    [['morning', venueTabMorning], ['evening', venueTabEvening], ['both', venueTabBoth]].forEach(([k, tab]) => {
+      tab.classList.toggle('active', k === key);
+      tab.setAttribute('aria-selected', String(k === key));
+    });
+    moveIndicator();
+
+    venueText.classList.remove('swap');
+    void venueText.offsetWidth;
+    venueText.classList.add('swap');
+
+    if (key === 'both') {
+      venueEyebrow.textContent = 'Full Day Celebration · Thane West';
+      venueTitle.textContent = "Piramal Vaikunth → Vihang's Palm Club";
+      venueAddress.textContent = "Morning (10:00 AM): 3305, Vijit, Piramal Vaikunth, Balkum · Evening (6:30 PM): Vihang's Palm Club, Pokhran Road No. 1";
+      venueNote.textContent = 'Both celebration venues are within Thane West along the golden dashed route above.';
+      const q = encodeURIComponent("Vihang's Palm Club, Pokhran Road No. 1, Thane West");
+      const origin = encodeURIComponent('Piramal Vaikunth Vijit Tower, Balkum, Thane West');
+      const routeUrl = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${q}`;
+      venueMapsLink.href = routeUrl;
+      venueDirLink.href = routeUrl;
+      mapOverlayLink.href = routeUrl;
+    } else {
+      const v = venues[key];
+      venueEyebrow.textContent = v.eyebrow;
+      venueTitle.textContent = v.title;
+      venueAddress.textContent = v.address;
+      venueNote.textContent = v.note;
+      const q = encodeURIComponent(v.query);
+      const searchUrl = `https://www.google.com/maps/search/?api=1&query=${q}`;
+      venueMapsLink.href = searchUrl;
+      venueDirLink.href = `https://www.google.com/maps/dir/?api=1&destination=${q}`;
+      mapOverlayLink.href = searchUrl;
+    }
+    moveMapTo(key, true);
+  }
+
+  venueTabMorning.addEventListener('click', () => selectVenue('morning'));
+  venueTabEvening.addEventListener('click', () => selectVenue('evening'));
+  venueTabBoth.addEventListener('click', () => selectVenue('both'));
+
+  /* ============================================================
+     COPY / SHARE / BLESSINGS
+  ============================================================ */
+  function fallbackCopy(text, msg) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast(msg);
+    } catch (e) {
+      showToast('Copy unavailable');
+    }
+    document.body.removeChild(ta);
+  }
+  function copyText(text, msg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast(msg)).catch(() => fallbackCopy(text, msg));
+    } else {
+      fallbackCopy(text, msg);
+    }
+  }
+
+  document.getElementById('copyAddrBtn').addEventListener('click', () => {
+    const text = activeVenue === 'both'
+      ? `${venues.morning.address} | ${venues.evening.address}`
+      : venues[activeVenue].address;
+    copyText(text, 'Venue address copied!');
+  });
+
+  document.getElementById('shareBtn').addEventListener('click', () => {
+    const url = location.href.split('#')[0];
+    const data = {
+      title: 'Golden Jubilee Celebration — 50 Golden Years',
+      text: 'You are invited! 50 Years of Love, Laughter & Togetherness · Monday, 25 January 2027 · Thane West',
+      url
+    };
+    if (navigator.share) {
+      navigator.share(data).catch(() => { /* guest cancelled */ });
+    } else {
+      copyText(url, 'Invitation link copied!');
+    }
+  });
+
+  document.getElementById('blessingsBtn').addEventListener('click', () => {
+    haptic([10, 40, 10, 40, 18]);
+    fireSideCannons();
+    showToast('Golden blessings sent ✦');
+  });
+
+  // A one-time celebratory burst when the guest reaches the closing medallion
+  const closingObs = new IntersectionObserver((entries) => {
+    if (entries[0].isIntersecting && siteEntered) {
+      closingObs.disconnect();
+      setTimeout(fireSideCannons, 500);
+    }
+  }, { threshold: 0.45 });
+  closingObs.observe(document.getElementById('closing'));
+
+  /* ============================================================
+     AMBIENT HARP (WEB AUDIO) — soft chimes with a gentle echo
+  ============================================================ */
+  const musicToggleBtn = document.getElementById('musicToggleBtn');
+  let audioCtx = null;
+  let master = null;
+  let musicInterval = null;
+  let isPlaying = false;
+  const notes = [261.63, 329.63, 392.00, 493.88, 523.25, 440.00, 392.00, 329.63];
+  let noteIdx = 0;
+
+  function buildAudioGraph() {
+    master = audioCtx.createGain();
+    master.gain.value = 0.9;
+    const delay = audioCtx.createDelay(1.5);
+    delay.delayTime.value = 0.34;
+    const feedback = audioCtx.createGain();
+    feedback.gain.value = 0.3;
+    const tone = audioCtx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 2200;
+    master.connect(audioCtx.destination);
+    master.connect(delay);
+    delay.connect(tone);
+    tone.connect(feedback);
+    feedback.connect(delay);
+    tone.connect(audioCtx.destination);
+  }
+
+  function playChime(freq) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.045, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+    gain.connect(master);
+
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.connect(gain);
+
+    const shimmer = audioCtx.createOscillator();
+    const shimmerGain = audioCtx.createGain();
+    shimmer.type = 'triangle';
+    shimmer.frequency.setValueAtTime(freq * 2, now);
+    shimmerGain.gain.value = 0.18;
+    shimmer.connect(shimmerGain);
+    shimmerGain.connect(gain);
+
+    osc.start(now);
+    shimmer.start(now);
+    osc.stop(now + 2.5);
+    shimmer.stop(now + 2.5);
+  }
+
+  function stopMusic(silent) {
+    isPlaying = false;
+    clearInterval(musicInterval);
+    musicToggleBtn.classList.remove('playing');
+    musicToggleBtn.setAttribute('aria-pressed', 'false');
+    if (!silent) showToast('Ambient music paused');
+  }
+
+  musicToggleBtn.addEventListener('click', () => {
+    musicToggleBtn.classList.add('used');
+    if (isPlaying) {
+      stopMusic(false);
+      return;
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      showToast('Audio playback is not supported in this browser.');
+      return;
+    }
+    if (!audioCtx) {
+      audioCtx = new AudioContextClass();
+      buildAudioGraph();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    isPlaying = true;
+    musicToggleBtn.classList.add('playing');
+    musicToggleBtn.setAttribute('aria-pressed', 'true');
+    playChime(notes[noteIdx++ % notes.length]);
+    clearInterval(musicInterval);
+    musicInterval = setInterval(() => {
+      if (isPlaying) playChime(notes[noteIdx++ % notes.length]);
+    }, 1150);
+    showToast('Ambient harp music playing');
+  });
+
+  // Pause the particle field and music when the phone locks or the tab is hidden
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      cancelAnimationFrame(starRaf);
+      starRaf = 0;
+      if (isPlaying) stopMusic(true);
+    } else if (!starRaf && !reduceMotion) {
+      lastScrollY = window.scrollY;
+      starRaf = requestAnimationFrame(starLoop);
+    }
+  });
+})();

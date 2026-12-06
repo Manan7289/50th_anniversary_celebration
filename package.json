@@ -1,0 +1,13 @@
+{
+  "name": "golden-jubilee-invitation",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Golden Jubilee (50th anniversary) invitation — static site for Vercel",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
