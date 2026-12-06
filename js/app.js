@@ -2,7 +2,8 @@
   'use strict';
 
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const GOLD = ['#C59B43', '#E4C982', '#5E1D2B', '#FFF5DC', '#D4AF5A'];
+  // Gold leaf and champagne only: a quieter, more refined shower than bright confetti
+  const GOLD = ['#C59B43', '#E4C982', '#F2DFAC', '#FFF8E6', '#B8892F'];
 
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
@@ -40,22 +41,28 @@
     const p = power || 1;
     const base = { origin: origin || { x: 0.5, y: 0.54 }, colors: GOLD, zIndex: 140, disableForReducedMotion: true };
     window.confetti(Object.assign({}, base, {
-      particleCount: Math.round(70 * p), spread: 80, startVelocity: 38, scalar: 0.9, shapes: ['circle', 'square']
+      particleCount: Math.round(46 * p), spread: 70, startVelocity: 30, scalar: 0.7,
+      shapes: ['circle'], gravity: 0.55, drift: 0.2, ticks: 320, decay: 0.92
     }));
     window.confetti(Object.assign({}, base, {
-      particleCount: Math.round(24 * p), spread: 120, startVelocity: 24, scalar: 1.25, shapes: ['star'], ticks: 260, gravity: 0.7
+      particleCount: Math.round(16 * p), spread: 110, startVelocity: 20, scalar: 1,
+      shapes: ['star'], gravity: 0.45, ticks: 360, decay: 0.92
     }));
   }
 
-  function fireSideCannons() {
+  // Gold leaf drifting down from above, used for blessings and the closing
+  function fireGoldShower() {
     if (typeof window.confetti !== 'function' || reduceMotion) return;
-    const base = { colors: GOLD, zIndex: 140, disableForReducedMotion: true, particleCount: 45, spread: 62, startVelocity: 52, ticks: 240 };
-    window.confetti(Object.assign({}, base, { angle: 60, origin: { x: 0, y: 0.78 } }));
-    window.confetti(Object.assign({}, base, { angle: 120, origin: { x: 1, y: 0.78 } }));
-    setTimeout(() => {
-      window.confetti(Object.assign({}, base, { particleCount: 30, angle: 75, shapes: ['star'], scalar: 1.2, origin: { x: 0.1, y: 0.85 } }));
-      window.confetti(Object.assign({}, base, { particleCount: 30, angle: 105, shapes: ['star'], scalar: 1.2, origin: { x: 0.9, y: 0.85 } }));
-    }, 280);
+    const base = {
+      colors: GOLD, zIndex: 140, disableForReducedMotion: true,
+      startVelocity: 8, gravity: 0.35, ticks: 520, decay: 0.95, scalar: 0.8, spread: 160, angle: 270
+    };
+    [0.15, 0.5, 0.85].forEach((x, i) => {
+      setTimeout(() => {
+        window.confetti(Object.assign({}, base, { particleCount: 22, shapes: ['circle'], origin: { x, y: -0.05 } }));
+        window.confetti(Object.assign({}, base, { particleCount: 8, shapes: ['star'], scalar: 1.1, origin: { x, y: -0.05 } }));
+      }, i * 260);
+    });
   }
 
   /* ============================================================
@@ -86,7 +93,7 @@
     tapStart = null;
     if (moved > 12 || dur > 500) return;
     if (e.target.closest && e.target.closest('input, #scratchCanvas, #venueMap, .lightbox')) return;
-    spawnSparkles(e.clientX, e.clientY, 7);
+    spawnSparkles(e.clientX, e.clientY, 5);
   }, { passive: true });
 
   /* ============================================================
@@ -249,7 +256,7 @@
   function startHeroCount() {
     if (reduceMotion || !hero50) return;
     const start = performance.now();
-    const dur = 1600;
+    const dur = 2400;
     hero50.textContent = '0';
     function step(now) {
       const t = Math.min(1, (now - start) / dur);
@@ -416,10 +423,10 @@
     sCtx.fillStyle = '#FFFDF6';
     sCtx.font = '600 22px "Cormorant Garamond", Georgia, serif';
     sCtx.textAlign = 'center';
-    sCtx.fillText('Our Golden Jubilee Date', w / 2, h / 2 - 6);
+    sCtx.fillText('The Golden Day', w / 2, h / 2 - 6);
     sCtx.font = '500 11px "Plus Jakarta Sans", sans-serif';
     sCtx.fillStyle = 'rgba(255, 252, 240, 0.9)';
-    sCtx.fillText('SCRATCH HERE TO REVEAL', w / 2, h / 2 + 18);
+    sCtx.fillText('BRUSH GENTLY TO REVEAL', w / 2, h / 2 + 18);
   }
 
   function completeScratch() {
@@ -435,7 +442,7 @@
       x: (r.left + r.width / 2) / window.innerWidth,
       y: (r.top + r.height / 2) / window.innerHeight
     }, 1);
-    showToast('Monday, 25 January 2027 — Block the Date!');
+    showToast('Monday, 25 January 2027 · We look forward to celebrating with you');
   }
 
   function spawnFlake(x, y) {
@@ -549,7 +556,7 @@
       setDigit(cdEls.h, '00');
       setDigit(cdEls.m, '00');
       setDigit(cdEls.s, '00');
-      cdStatus.textContent = 'The Golden Jubilee celebrations have begun!';
+      cdStatus.textContent = 'The Golden Jubilee celebrations have begun.';
       return;
     }
     setDigit(cdEls.d, String(Math.floor(diff / 86400000)).padStart(2, '0'));
@@ -599,7 +606,7 @@
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast('Calendar invite downloaded!');
+    showToast('Added to your calendar');
   });
 
   /* ============================================================
@@ -1103,34 +1110,34 @@
     const text = activeVenue === 'both'
       ? `${venues.morning.address} | ${venues.evening.address}`
       : venues[activeVenue].address;
-    copyText(text, 'Venue address copied!');
+    copyText(text, 'Address copied');
   });
 
   document.getElementById('shareBtn').addEventListener('click', () => {
     const url = location.href.split('#')[0];
     const data = {
       title: 'Golden Jubilee Celebration — 50 Golden Years',
-      text: 'You are invited! 50 Years of Love, Laughter & Togetherness · Monday, 25 January 2027 · Thane West',
+      text: 'You are warmly invited to a Golden Jubilee Celebration · 50 Years of Love, Laughter & Togetherness · Monday, 25 January 2027 · Thane West',
       url
     };
     if (navigator.share) {
       navigator.share(data).catch(() => { /* guest cancelled */ });
     } else {
-      copyText(url, 'Invitation link copied!');
+      copyText(url, 'Invitation link copied');
     }
   });
 
   document.getElementById('blessingsBtn').addEventListener('click', () => {
     haptic([10, 40, 10, 40, 18]);
-    fireSideCannons();
-    showToast('Golden blessings sent ✦');
+    fireGoldShower();
+    showToast('Your blessings have been received ✦');
   });
 
   // A one-time celebratory burst when the guest reaches the closing medallion
   const closingObs = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && siteEntered) {
       closingObs.disconnect();
-      setTimeout(fireSideCannons, 500);
+      setTimeout(fireGoldShower, 500);
     }
   }, { threshold: 0.45 });
   closingObs.observe(document.getElementById('closing'));
@@ -1197,7 +1204,7 @@
     clearInterval(musicInterval);
     musicToggleBtn.classList.remove('playing');
     musicToggleBtn.setAttribute('aria-pressed', 'false');
-    if (!silent) showToast('Ambient music paused');
+    if (!silent) showToast('Music paused');
   }
 
   musicToggleBtn.addEventListener('click', () => {
@@ -1224,7 +1231,7 @@
     musicInterval = setInterval(() => {
       if (isPlaying) playChime(notes[noteIdx++ % notes.length]);
     }, 1150);
-    showToast('Ambient harp music playing');
+    showToast('Soft harp music playing');
   });
 
   // Pause the particle field and music when the phone locks or the tab is hidden
