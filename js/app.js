@@ -568,48 +568,6 @@
   setInterval(updateCountdown, 1000);
 
   /* ============================================================
-     DOWNLOADABLE .ICS CALENDAR FILE (MORNING + EVENING EVENTS)
-  ============================================================ */
-  document.getElementById('icsBtn').addEventListener('click', () => {
-    const icsContent = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//Golden Jubilee 50th Anniversary//EN',
-      'CALSCALE:GREGORIAN',
-      'BEGIN:VEVENT',
-      'UID:golden-jubilee-morning-2027@celebration',
-      'DTSTAMP:20261206T120000Z',
-      'DTSTART:20270125T043000Z',
-      'DTEND:20270125T093000Z',
-      'SUMMARY:Golden Jubilee Morning Celebration - Pooja & Family Blessings',
-      'DESCRIPTION:50 Years of Love, Laughter & Togetherness. Pooja & Family Blessings (10:00 AM Onwards), Followed by Lunch.',
-      'LOCATION:3305, Vijit, Piramal Vaikunth, Balkum, Thane West',
-      'END:VEVENT',
-      'BEGIN:VEVENT',
-      'UID:golden-jubilee-evening-2027@celebration',
-      'DTSTAMP:20261206T120000Z',
-      'DTSTART:20270125T130000Z',
-      'DTEND:20270125T173000Z',
-      'SUMMARY:Golden Jubilee Evening Celebration - Bollywood Theme Party',
-      'DESCRIPTION:Lights, Music, Dance, Filmy Magic! Come dressed as your favourite Bollywood character and celebrate 50 Golden Years Together.',
-      'LOCATION:Vihang\'s Palm Club, Pokhran Road No. 1, Thane West',
-      'END:VEVENT',
-      'END:VCALENDAR'
-    ].join('\r\n');
-
-    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Golden_Jubilee_25_Jan_2027.ics';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast('Added to your calendar');
-  });
-
-  /* ============================================================
      THEN & NOW SLIDER (with a gentle sweep when it first appears)
   ============================================================ */
   const compareStage = document.getElementById('compareStage');
