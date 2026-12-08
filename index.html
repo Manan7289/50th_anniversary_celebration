@@ -13,6 +13,13 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Golden Jubilee" />
 
+  <!-- First paint = the sealed folio, never the page behind it (even before the stylesheets arrive). -->
+  <style>
+    html { background: #F4ECDD; }
+    body.gate-locked #mainContent, body.gate-locked .music-fab { visibility: hidden; }
+    #openingGate { position: fixed; inset: 0; z-index: 100; background: radial-gradient(circle at 50% 42%, #FFFDF8 0%, #F4ECDD 62%, #EADDC7 100%); }
+  </style>
+
   <!-- Link previews (WhatsApp, iMessage, Telegram). __SITE_URL__ is filled in by scripts/build.mjs on Vercel. -->
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Golden Jubilee Celebration — 50 Golden Years" />
