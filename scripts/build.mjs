@@ -25,7 +25,12 @@ for (const dir of ['css', 'js', 'images']) {
   cpSync(join(root, dir), join(out, dir), { recursive: true });
 }
 
-const html = readFileSync(join(root, 'index.html'), 'utf8').replaceAll('__SITE_URL__', siteUrl);
+// Tag every stylesheet and script with this build's version, so a browser that
+// cached an older copy can never mix old styles with new code.
+const version = (process.env.VERCEL_GIT_COMMIT_SHA || Date.now().toString(36)).slice(0, 10);
+const html = readFileSync(join(root, 'index.html'), 'utf8')
+  .replaceAll('__SITE_URL__', siteUrl)
+  .replace(/(href|src)="((?:css|js)\/[^"?]+)"/g, `$1="$2?v=${version}"`);
 writeFileSync(join(out, 'index.html'), html);
 
 console.log(`Built dist/ (link previews use: ${siteUrl || 'relative URLs — set SITE_URL for absolute'})`);

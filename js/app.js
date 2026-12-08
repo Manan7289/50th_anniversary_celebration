@@ -635,36 +635,36 @@
     {
       title: 'Chapter I · Where It All Began',
       items: [
-        { src: 'images/vintage_couple.jpg', cap: 'Where a timeless love story began' },
-        { src: 'images/vintage_bridge.jpg', cap: 'Walking hand in hand across every bridge' }
+        { src: 'images/vintage_couple.jpg', cap: 'Where a timeless love story began', z: 1.2, f: '44% 45%' },
+        { src: 'images/vintage_bridge.jpg', cap: 'Walking hand in hand across every bridge', z: 1.08, f: '50% 45%' }
       ]
     },
     {
       title: 'Chapter II · Growing Together in Grace',
       items: [
-        { src: 'images/mid_balustrade.jpg', cap: 'Grace and companionship through the years' },
-        { src: 'images/mid_studio.jpg', cap: 'A quiet, unwavering partnership' }
+        { src: 'images/mid_balustrade.jpg', cap: 'Grace and companionship through the years', z: 1.45, f: '49% 60%' },
+        { src: 'images/mid_studio.jpg', cap: 'A quiet, unwavering partnership', z: 1.12, f: '50% 45%' }
       ]
     },
     {
       title: 'Chapter III · Journeys Side by Side',
       items: [
-        { src: 'images/trip_bridge_2.jpg', cap: 'Capturing every sunlit memory together' },
-        { src: 'images/trip_bridge_1.jpg', cap: 'Journeys taken side by side' }
+        { src: 'images/trip_bridge_2.jpg', cap: 'Capturing every sunlit memory together', z: 1.08, f: '45% 50%' },
+        { src: 'images/trip_bridge_1.jpg', cap: 'Journeys taken side by side', z: 1.08, f: '42% 50%' }
       ]
     },
     {
       title: 'Chapter IV · Seasons of Joy',
       items: [
-        { src: 'images/hills_portrait.jpg', cap: 'Standing tall through every season' },
-        { src: 'images/candid_cake.jpg', cap: 'Sweetness and laughter in every celebration' }
+        { src: 'images/hills_portrait.jpg', cap: 'Standing tall through every season', z: 1.05, f: '45% 50%' },
+        { src: 'images/candid_cake.jpg', cap: 'Sweetness and laughter in every celebration', z: 1.08, f: '52% 45%' }
       ]
     },
     {
       title: 'Chapter V · Fifty Golden Years',
       items: [
-        { src: 'images/warm_evening.jpg', cap: 'Warm evenings and grateful hearts' },
-        { src: 'images/now_sunglasses_refined.jpg', cap: 'Golden hour, festive colours, and fifty years strong' }
+        { src: 'images/warm_evening.jpg', cap: 'Warm evenings and grateful hearts', z: 1.05, f: '50% 40%' },
+        { src: 'images/now_sunglasses_refined.jpg', cap: 'Golden hour, fifty years strong', z: 1.2, f: '54% 55%' }
       ]
     }
   ];
@@ -807,7 +807,13 @@
     img.decoding = 'async';
     const cap = el('figcaption', null);
     cap.textContent = item.cap;
-    fig.appendChild(img);
+    const frame = el('div', 'sb-frame');
+    // absolute address: a relative url() inside a CSS variable would resolve against css/
+    frame.style.setProperty('--src', `url('${new URL(item.src, document.baseURI).href}')`);
+    if (item.z) img.style.setProperty('--z', item.z);
+    if (item.f) img.style.setProperty('--f', item.f);
+    frame.appendChild(img);
+    fig.appendChild(frame);
     fig.appendChild(cap);
     return fig;
   }

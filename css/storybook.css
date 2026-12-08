@@ -248,6 +248,7 @@
   position: absolute;
   top: -9px;
   left: 50%;
+  z-index: 2;
   width: 42%;
   height: 17px;
   translate: -50% 0;
@@ -255,11 +256,32 @@
   background: rgba(228, 201, 130, 0.55);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
-.sb-photo img {
+/* The print keeps one portrait shape. The photo is zoomed out to fit inside it
+   whole, so nobody is cut off, and a soft blurred copy of the same photo fills
+   the space around it. */
+.sb-frame {
+  position: relative;
+  aspect-ratio: 1 / 1.25;
+  overflow: hidden;
+  background: #EFE6D4;
+}
+.sb-frame::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  background: var(--src) center / cover no-repeat;
+  filter: blur(9px) saturate(0.85) brightness(1.06);
+  opacity: 0.9;
+}
+.sb-frame img {
+  position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 1 / 1.25;
-  object-fit: cover;
+  height: 100%;
+  object-fit: contain;
+  /* a gentle per-photo zoom toward the couple, never far enough to cut anyone */
+  transform: scale(var(--z, 1));
+  transform-origin: var(--f, 50% 50%);
   filter: sepia(0.12) saturate(0.95);
 }
 .sb-photo figcaption {
@@ -856,6 +878,33 @@
   .marquee { padding: 8px 12px 6px; }
   .sb-controls { gap: 12px; }
   .sb-status { min-width: 130px; }
+}
+
+/* ==========================================================================
+   POLISH — even line breaks and breathing room on small screens
+   ========================================================================== */
+h1, h2, h3,
+.eyebrow,
+.closing-signature,
+.font-script,
+.sb-cover-eyebrow,
+#cdStatus {
+  text-wrap: balance;
+}
+p, figcaption, li { text-wrap: pretty; }
+
+/* photos outside the album: frame each to its own shape so nobody is trimmed */
+.hero-portrait-inner { aspect-ratio: 830 / 862; }
+.hero-portrait-inner img { object-position: center; }
+/* the "then" photo is wider than the frame: trim only its empty right edge */
+.compare-before-wrap img { object-position: left 22%; }
+/* book cover medallion: centre the couple's faces in the circle */
+.sb-medallion img { object-position: 36% 30%; }
+
+@media (max-width: 640px) {
+  /* keep the gold corner flourishes clear of the first line of the letter */
+  .heirloom-card { padding-top: 58px; padding-bottom: 50px; }
+  .cd-label { letter-spacing: 0.12em; font-size: 0.6rem; }
 }
 
 /* ==========================================================================
