@@ -280,6 +280,7 @@
   sealBtn.addEventListener('click', () => {
     if (sealBusy || openingGate.classList.contains('folio-opened')) return;
     sealBusy = true;
+    startJubileeMusic();
     openingGate.classList.add('seal-pressed');
     haptic([14, 70, 26]);
     const r = sealBtn.getBoundingClientRect();
@@ -313,8 +314,8 @@
     setTimeout(() => openingGate.classList.remove('seal-pressed'), 1000);
   }
 
-  enterSiteBtn.addEventListener('click', unlockMainSite);
-  skipIntroBtn.addEventListener('click', unlockMainSite);
+  enterSiteBtn.addEventListener('click', () => { startJubileeMusic(); unlockMainSite(); });
+  skipIntroBtn.addEventListener('click', () => { startJubileeMusic(); unlockMainSite(); });
 
   replayIntroBtn.addEventListener('click', () => {
     document.querySelectorAll('#hero .reveal').forEach((el) => {
@@ -1247,95 +1248,157 @@
   closingObs.observe(document.getElementById('closing'));
 
   /* ============================================================
-     AMBIENT HARP (WEB AUDIO) — soft chimes with a gentle echo
+     BACKGROUND MUSIC — the song begins with the seal opening
+     · nothing is downloaded until the guest taps the seal (preload="none")
+     · it fades in gently to a softer level, and fades out on pause
+     · the fade runs through Web Audio, because iPhones ignore audio.volume
   ============================================================ */
+  const bgMusic = document.getElementById('bgMusic');
   const musicToggleBtn = document.getElementById('musicToggleBtn');
+  const MUSIC_LEVEL = 0.55;
+  const FADE_IN_S = 3;
+  const FADE_OUT_S = 0.6;
+  let userPausedMusic = false;
+  let pausedByVisibility = false;
+  let musicStarted = false;
   let audioCtx = null;
-  let master = null;
-  let musicInterval = null;
-  let isPlaying = false;
-  const notes = [261.63, 329.63, 392.00, 493.88, 523.25, 440.00, 392.00, 329.63];
-  let noteIdx = 0;
+  let musicGain = null;
+  let fadeRaf = 0;
+  let pauseTimer = 0;
+  let gestureListenersActive = false;
 
-  function buildAudioGraph() {
-    master = audioCtx.createGain();
-    master.gain.value = 0.9;
-    const delay = audioCtx.createDelay(1.5);
-    delay.delayTime.value = 0.34;
-    const feedback = audioCtx.createGain();
-    feedback.gain.value = 0.3;
-    const tone = audioCtx.createBiquadFilter();
-    tone.type = 'lowpass';
-    tone.frequency.value = 2200;
-    master.connect(audioCtx.destination);
-    master.connect(delay);
-    delay.connect(tone);
-    tone.connect(feedback);
-    feedback.connect(delay);
-    tone.connect(audioCtx.destination);
+  function syncMusicUi(playing) {
+    musicToggleBtn.classList.toggle('playing', playing);
+    musicToggleBtn.setAttribute('aria-pressed', String(playing));
   }
 
-  function playChime(freq) {
-    if (!audioCtx) return;
-    const now = audioCtx.currentTime;
-    const gain = audioCtx.createGain();
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.045, now + 0.06);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
-    gain.connect(master);
-
-    const osc = audioCtx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, now);
-    osc.connect(gain);
-
-    const shimmer = audioCtx.createOscillator();
-    const shimmerGain = audioCtx.createGain();
-    shimmer.type = 'triangle';
-    shimmer.frequency.setValueAtTime(freq * 2, now);
-    shimmerGain.gain.value = 0.18;
-    shimmer.connect(shimmerGain);
-    shimmerGain.connect(gain);
-
-    osc.start(now);
-    shimmer.start(now);
-    osc.stop(now + 2.5);
-    shimmer.stop(now + 2.5);
+  // Route the song through a gain node once, inside a tap, so fades work everywhere.
+  function ensureMusicGraph() {
+    if (musicGain || audioCtx === false) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { audioCtx = false; return; }
+    try {
+      audioCtx = new AC();
+      musicGain = audioCtx.createGain();
+      musicGain.gain.value = 0;
+      audioCtx.createMediaElementSource(bgMusic).connect(musicGain);
+      musicGain.connect(audioCtx.destination);
+    } catch (e) {
+      audioCtx = false;
+      musicGain = null;
+    }
   }
 
-  function stopMusic(silent) {
-    isPlaying = false;
-    clearInterval(musicInterval);
-    musicToggleBtn.classList.remove('playing');
-    musicToggleBtn.setAttribute('aria-pressed', 'false');
-    if (!silent) showToast('Music paused');
+  function rampMusic(target, seconds) {
+    if (musicGain) {
+      const now = audioCtx.currentTime;
+      const g = musicGain.gain;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(g.value, now);
+      g.linearRampToValueAtTime(target, now + seconds);
+      return;
+    }
+    // fallback: step the element volume (works on Android and desktop)
+    cancelAnimationFrame(fadeRaf);
+    const from = bgMusic.volume;
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / (seconds * 1000));
+      bgMusic.volume = from + (target - from) * k;
+      if (k < 1) fadeRaf = requestAnimationFrame(step);
+    };
+    fadeRaf = requestAnimationFrame(step);
+  }
+
+  function setMusicLevel(v) {
+    if (musicGain) {
+      musicGain.gain.cancelScheduledValues(audioCtx.currentTime);
+      musicGain.gain.setValueAtTime(v, audioCtx.currentTime);
+    } else {
+      cancelAnimationFrame(fadeRaf);
+      bgMusic.volume = v;
+    }
+  }
+
+  // Must be called from inside a tap/click so browsers allow sound.
+  function playMusicWithFade() {
+    clearTimeout(pauseTimer);
+    pauseTimer = 0;
+    ensureMusicGraph();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    if (bgMusic.preload !== 'auto') bgMusic.preload = 'auto';
+    setMusicLevel(0);
+    const p = bgMusic.play();
+    rampMusic(MUSIC_LEVEL, FADE_IN_S);
+    return p && typeof p.then === 'function' ? p : Promise.resolve();
+  }
+
+  function pauseMusicWithFade() {
+    rampMusic(0, FADE_OUT_S);
+    clearTimeout(pauseTimer);
+    pauseTimer = setTimeout(() => { pauseTimer = 0; bgMusic.pause(); }, FADE_OUT_S * 1000);
+    syncMusicUi(false);
+  }
+
+  // Called by the seal, "Enter" and "Skip Intro" taps.
+  function startJubileeMusic() {
+    if (!bgMusic || musicStarted || userPausedMusic) return;
+    musicStarted = true;
+    playMusicWithFade().catch(() => {
+      musicStarted = false;
+      attachGestureUnlock();
+    });
+  }
+
+  // If a browser refuses to resume (e.g. after the phone was locked), the next tap restarts it.
+  function onFirstGesture(e) {
+    if (userPausedMusic || musicToggleBtn.contains(e.target)) return;
+    removeGestureUnlock();
+    playMusicWithFade().then(() => { musicStarted = true; }).catch(() => attachGestureUnlock());
+  }
+  function attachGestureUnlock() {
+    if (gestureListenersActive || userPausedMusic) return;
+    gestureListenersActive = true;
+    document.addEventListener('click', onFirstGesture, true);
+    document.addEventListener('touchend', onFirstGesture, true);
+  }
+  function removeGestureUnlock() {
+    if (!gestureListenersActive) return;
+    gestureListenersActive = false;
+    document.removeEventListener('click', onFirstGesture, true);
+    document.removeEventListener('touchend', onFirstGesture, true);
+  }
+
+  if (bgMusic) {
+    bgMusic.addEventListener('play', () => {
+      pausedByVisibility = false;
+      syncMusicUi(true);
+      removeGestureUnlock();
+    });
+    bgMusic.addEventListener('pause', () => syncMusicUi(false));
   }
 
   musicToggleBtn.addEventListener('click', () => {
     musicToggleBtn.classList.add('used');
-    if (isPlaying) {
-      stopMusic(false);
-      return;
-    }
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) {
+    if (!bgMusic) {
       showToast('Audio playback is not supported in this browser.');
       return;
     }
-    if (!audioCtx) {
-      audioCtx = new AudioContextClass();
-      buildAudioGraph();
+    pausedByVisibility = false;
+    removeGestureUnlock();
+    if (!bgMusic.paused && !pauseTimer) {
+      userPausedMusic = true;
+      pauseMusicWithFade();
+      showToast('Music paused');
+      return;
     }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    isPlaying = true;
-    musicToggleBtn.classList.add('playing');
-    musicToggleBtn.setAttribute('aria-pressed', 'true');
-    playChime(notes[noteIdx++ % notes.length]);
-    clearInterval(musicInterval);
-    musicInterval = setInterval(() => {
-      if (isPlaying) playChime(notes[noteIdx++ % notes.length]);
-    }, 1150);
-    showToast('Soft harp music playing');
+    userPausedMusic = false;
+    musicStarted = true;
+    playMusicWithFade()
+      .then(() => showToast('Music playing'))
+      .catch((err) => {
+        if (err && err.name !== 'AbortError') showToast('Unable to play music right now.');
+      });
   });
 
   // Pause the particle field and music when the phone locks or the tab is hidden
@@ -1343,10 +1406,32 @@
     if (document.hidden) {
       cancelAnimationFrame(starRaf);
       starRaf = 0;
-      if (isPlaying) stopMusic(true);
-    } else if (!starRaf && !reduceMotion) {
-      lastScrollY = window.scrollY;
-      starRaf = requestAnimationFrame(starLoop);
+      if (bgMusic && !bgMusic.paused) {
+        pausedByVisibility = true;
+        clearTimeout(pauseTimer);
+        pauseTimer = 0;
+        bgMusic.pause();
+      }
+    } else {
+      if (!starRaf && !reduceMotion) {
+        lastScrollY = window.scrollY;
+        starRaf = requestAnimationFrame(starLoop);
+      }
+      if (bgMusic && pausedByVisibility && !userPausedMusic) {
+        pausedByVisibility = false;
+        playMusicWithFade()
+          .then(() => {
+            // iPhones can keep the audio mixer suspended until the next tap:
+            // don't let the song "play" silently, wait for a tap instead
+            setTimeout(() => {
+              if (audioCtx && audioCtx.state !== 'running') {
+                bgMusic.pause();
+                attachGestureUnlock();
+              }
+            }, 400);
+          })
+          .catch(() => attachGestureUnlock());
+      }
     }
   });
 })();

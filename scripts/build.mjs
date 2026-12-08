@@ -21,7 +21,7 @@ const siteUrl = host ? (host.startsWith('http') ? host : `https://${host}`).repl
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-for (const dir of ['css', 'js', 'images']) {
+for (const dir of ['css', 'js', 'images', 'audio']) {
   cpSync(join(root, dir), join(out, dir), { recursive: true });
 }
 
