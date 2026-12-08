@@ -941,3 +941,28 @@ p, figcaption, li { text-wrap: pretty; }
   .note { display: none; }
   .toran { opacity: 1; }
 }
+
+/* ==========================================================================
+   VENUE CARD TEXT — one idea per line, even rhythm
+   ========================================================================== */
+.venue-text { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0 6px; }
+.venue-text .vt-line { display: block; }
+#venueEyebrow { line-height: 1.55; letter-spacing: 0.22em; }
+#venueEyebrow .vt-line + .vt-line { color: var(--ink-muted); letter-spacing: 0.18em; margin-top: 2px; }
+#venueTitle { line-height: 1.18 !important; margin: 12px 0 10px !important; text-wrap: balance; }
+#venueTitle .vt-line + .vt-line { font-size: 0.86em; margin-top: 2px; }
+#venueAddress { line-height: 1.5 !important; margin: 0 auto 10px !important; text-wrap: balance; }
+#venueAddress .venue-stop { display: block; }
+#venueAddress .venue-stop + .venue-stop { margin-top: 12px; }
+#venueAddress .venue-stop .vt-line:first-child {
+  font-size: 0.7rem; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--gold-dark); margin-bottom: 2px;
+}
+#venueNote { line-height: 1.45 !important; max-width: 460px; }
+#venueNote .vt-line + .vt-line { margin-top: 3px; }
+@media (max-width: 640px) {
+  #venueEyebrow { letter-spacing: 0.18em; }
+  #venueAddress { font-size: 0.95rem !important; }
+  #venueNote { font-size: 1rem !important; }
+}
+#venueNote .vt-line, #venueTitle, #venueAddress .vt-line { text-wrap: balance; }

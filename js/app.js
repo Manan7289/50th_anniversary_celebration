@@ -981,19 +981,19 @@
   const venues = {
     morning: {
       coords: [19.223773, 72.990092],
-      eyebrow: 'Morning Celebration · 10:00 AM Onwards',
-      title: 'Residence — Piramal Vaikunth (Vijit Tower)',
+      eyebrow: ['Morning Celebration', '10:00 AM Onwards'],
+      title: ['Residence', 'Piramal Vaikunth (Vijit Tower)'],
       address: '3305, Vijit, Piramal Vaikunth, Balkum, Thane West',
-      note: 'Near ISKCON Thane & NaMo Grand Central Park · Pooja & Family Blessings followed by Lunch',
+      note: ['Near ISKCON Thane & NaMo Grand Central Park', 'Pooja & Family Blessings, followed by Lunch'],
       query: 'Piramal Vaikunth Vijit Tower, Balkum, Thane West',
       popup: '<strong>Morning Celebration (10:00 AM)</strong><br/>3305, Vijit, Piramal Vaikunth, Balkum, Thane West'
     },
     evening: {
       coords: [19.2075, 72.9636],
-      eyebrow: 'Evening Celebration · 6:30 PM Onwards',
+      eyebrow: ['Evening Celebration', '6:30 PM Onwards'],
       title: "Vihang's Palm Club",
       address: "Vihang's Palm Club, Pokhran Road No. 1, Thane West",
-      note: 'Near ibis Thane & Vihang Garden · Bollywood Theme Party (Lights, Music, Dance & Filmy Magic)',
+      note: ['Near ibis Thane & Vihang Garden', 'Bollywood Theme Party · Music, Dance & Filmy Magic'],
       query: "Vihang's Palm Club, Pokhran Road No. 1, Thane West",
       popup: "<strong>Evening Celebration (6:30 PM)</strong><br/>Vihang's Palm Club, Pokhran Road No. 1, Thane West"
     }
@@ -1122,6 +1122,17 @@
   const venueTabEvening = document.getElementById('venueTabEvening');
   const venueTabBoth = document.getElementById('venueTabBoth');
   const venueText = document.getElementById('venueText');
+  // Writes each part as its own line (<span class="vt-line">), so labels, times
+  // and the two stops never run together in one cramped paragraph.
+  function fillLines(el, parts) {
+    el.textContent = '';
+    parts.forEach((part) => {
+      const line = document.createElement('span');
+      line.className = 'vt-line';
+      line.textContent = part;
+      el.appendChild(line);
+    });
+  }
   const venueEyebrow = document.getElementById('venueEyebrow');
   const venueTitle = document.getElementById('venueTitle');
   const venueAddress = document.getElementById('venueAddress');
@@ -1155,10 +1166,19 @@
     venueText.classList.add('swap');
 
     if (key === 'both') {
-      venueEyebrow.textContent = 'Full Day Celebration · Thane West';
-      venueTitle.textContent = "Piramal Vaikunth → Vihang's Palm Club";
-      venueAddress.textContent = "Morning (10:00 AM): 3305, Vijit, Piramal Vaikunth, Balkum · Evening (6:30 PM): Vihang's Palm Club, Pokhran Road No. 1";
-      venueNote.textContent = 'Both celebration venues are within Thane West along the golden dashed route above.';
+      fillLines(venueEyebrow, ['Full Day Celebration', 'Thane West']);
+      fillLines(venueTitle, ['Piramal Vaikunth', "→ Vihang's Palm Club"]);
+      venueAddress.textContent = '';
+      [
+        ['Morning · 10:00 AM', '3305, Vijit, Piramal Vaikunth, Balkum'],
+        ['Evening · 6:30 PM', "Vihang's Palm Club, Pokhran Road No. 1"]
+      ].forEach(([label, place]) => {
+        const stop = document.createElement('span');
+        stop.className = 'venue-stop';
+        fillLines(stop, [label, place]);
+        venueAddress.appendChild(stop);
+      });
+      fillLines(venueNote, ['Both venues are in Thane West,', 'joined by the golden dashed route above.']);
       const q = encodeURIComponent("Vihang's Palm Club, Pokhran Road No. 1, Thane West");
       const origin = encodeURIComponent('Piramal Vaikunth Vijit Tower, Balkum, Thane West');
       const routeUrl = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${q}`;
@@ -1167,10 +1187,10 @@
       mapOverlayLink.href = routeUrl;
     } else {
       const v = venues[key];
-      venueEyebrow.textContent = v.eyebrow;
-      venueTitle.textContent = v.title;
+      fillLines(venueEyebrow, v.eyebrow);
+      if (Array.isArray(v.title)) fillLines(venueTitle, v.title); else venueTitle.textContent = v.title;
       venueAddress.textContent = v.address;
-      venueNote.textContent = v.note;
+      fillLines(venueNote, v.note);
       const q = encodeURIComponent(v.query);
       const searchUrl = `https://www.google.com/maps/search/?api=1&query=${q}`;
       venueMapsLink.href = searchUrl;
