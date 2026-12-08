@@ -772,14 +772,6 @@
     if (e.key === 'ArrowLeft') navLightbox(-1);
   });
 
-  const eveningPhotoFrame = document.getElementById('eveningPhotoFrame');
-  if (eveningPhotoFrame) {
-    eveningPhotoFrame.addEventListener('click', () => {
-      const img = eveningPhotoFrame.querySelector('img');
-      if (img) openLightbox([{ src: img.getAttribute('src'), cap: 'Evening Celebration · Bollywood Theme Party' }], 0);
-    });
-  }
-
   /* ============================================================
      STORYBOOK — the chapters as an animated, page-turning book
   ============================================================ */
